@@ -22,7 +22,7 @@ from pydantic import (
 from CHAP.processor import Processor
 
 # Name of the boolean field flagging the out of bounds map points,
-# added next to each checked strain field
+# placed at the path of each checked strain field in the returned tree
 FLAG_NAME = 'out_of_bounds'
 
 
@@ -46,12 +46,15 @@ class FitCheckProcessor(Processor):
     analysis writes once per map rather than once per detector, are
     checked against the same bounds whenever they are present.
 
-    Every checked field gets a sibling boolean field named
-    ``out_of_bounds`` of the same shape, `True` at the map points that
-    failed the check, and the input object is returned with those
-    fields added. Points whose strain is not finite (`NaN` where the
-    peak fit failed) are flagged as well, so that ``~out_of_bounds``
-    always selects the usable map points.
+    The input is never modified (it is normally opened read-only).
+    Instead a new tree is returned that holds only the results: for
+    every checked field a boolean ``out_of_bounds`` field of the same
+    shape, `True` at the map points that failed the check, at the same
+    path as the checked field. The strain analysis `NXprocess`
+    ``<entry>_strainanalysis`` becomes ``<entry>_fitcheck``, which
+    records the bounds used. Points whose strain is not finite (`NaN`
+    where the peak fit failed) are flagged as well, so that
+    ``~out_of_bounds`` always selects the usable map points.
 
     Because this Processor lives outside :mod:`CHAP.edd.processor`,
     refer to it by its fully qualified name in a pipeline
@@ -89,9 +92,7 @@ class FitCheckProcessor(Processor):
 
     def process(self, data):
         """Check the fitted strains in the strain analysis results
-        against `strain_bounds` and return the results with a boolean
-        `'out_of_bounds'` field added next to each checked strain
-        field.
+        against `strain_bounds`.
 
         :param data: Input data containing the strain analysis
             results.
@@ -99,18 +100,23 @@ class FitCheckProcessor(Processor):
         :raises ValueError: If `data` does not contain a NeXus style
             `NXobject <https://manual.nexusformat.org/classes/base_classes/NXobject.html#index-0>`__
             object.
-        :return: The strain analysis results with the out of bounds
-            flags added.
-        :rtype: nexusformat.nexus.NXobject
+        :return: A new tree holding an `'out_of_bounds'` field for each
+            checked strain field, at the same path as that field; the
+            input is not modified.
+        :rtype: nexusformat.nexus.NXroot
         """
         # Third party modules
         # pylint: disable=no-name-in-module
-        from nexusformat.nexus import NXfield
+        from nexusformat.nexus import (
+            NXfield,
+            NXroot,
+        )
         # pylint: enable=no-name-in-module
 
         nxobject = self.get_data(data, remove=False)
         low, upp = self.strain_bounds
 
+        nxroot = NXroot()
         num_checked = 0
         num_flagged_fields = 0
         num_points = 0
@@ -127,14 +133,12 @@ class FitCheckProcessor(Processor):
             finite = np.isfinite(values)
             flags = ~(finite & (values >= low) & (values <= upp))
 
-            if FLAG_NAME in nxgroup:
-                del nxgroup[FLAG_NAME]
-            nxgroup[FLAG_NAME] = NXfield(
+            self._output_group(nxgroup, nxroot)[FLAG_NAME] = NXfield(
                 value=flags,
                 attrs={
                     'long_name': f'{signal} outside [{low}, {upp}]',
                     'strain_bounds': [low, upp],
-                    'checked_field': signal,
+                    'checked_field': f'{nxgroup.nxpath}/{signal}',
                 })
 
             num_checked += 1
@@ -162,7 +166,70 @@ class FitCheckProcessor(Processor):
                 f'fields against [{low}, {upp}]: {num_flagged_points} '
                 f'flagged over {num_flagged_fields} fields')
 
-        return nxobject
+        return nxroot
+
+    def _output_group(self, nxgroup, nxroot):
+        """Return the group in the output tree at the same path as a
+        group in the strain analysis results, creating it and any
+        missing parent groups with the same NeXus classes.
+
+        :param nxgroup: Group in the strain analysis results.
+        :type nxgroup: nexusformat.nexus.NXgroup
+        :param nxroot: Output tree.
+        :type nxroot: nexusformat.nexus.NXroot
+        :return: The matching group in the output tree.
+        :rtype: nexusformat.nexus.NXgroup
+        """
+        # Third party modules
+        # pylint: disable=no-name-in-module
+        from nexusformat.nexus import NXgroup
+        # pylint: enable=no-name-in-module
+
+        # Follow the parent groups rather than the path, whose form
+        # differs for strain analysis results without an NXroot
+        nxsources = []
+        while nxgroup is not None:
+            nxsources.append(nxgroup)
+            nxgroup = nxgroup.nxgroup
+        nxtarget = nxroot
+        for nxsource in reversed(nxsources):
+            if nxsource.nxclass == 'NXroot':
+                continue
+            if nxsource.nxclass == 'NXprocess':
+                nxtarget = self._output_nxprocess(nxsource, nxtarget)
+            else:
+                name = nxsource.nxname
+                if name not in nxtarget:
+                    nxtarget[name] = NXgroup(nxclass=nxsource.nxclass)
+                nxtarget = nxtarget[name]
+        return nxtarget
+
+    def _output_nxprocess(self, nxprocess, nxtarget):
+        """Return the fit check `NXprocess` in the output tree that
+        corresponds to a strain analysis `NXprocess`, creating it if
+        needed: ``<entry>_strainanalysis`` becomes ``<entry>_fitcheck``.
+
+        :param nxprocess: Strain analysis `NXprocess`.
+        :type nxprocess: nexusformat.nexus.NXprocess
+        :param nxtarget: Output group to hold the fit check
+            `NXprocess`.
+        :type nxtarget: nexusformat.nexus.NXgroup
+        :return: The fit check `NXprocess`.
+        :rtype: nexusformat.nexus.NXprocess
+        """
+        # Third party modules
+        # pylint: disable=no-name-in-module
+        from nexusformat.nexus import (
+            NXfield,
+            NXprocess,
+        )
+        # pylint: enable=no-name-in-module
+
+        name = f"{nxprocess.nxname.removesuffix('_strainanalysis')}_fitcheck"
+        if name not in nxtarget:
+            nxtarget[name] = NXprocess()
+            nxtarget[name].strain_bounds = NXfield(value=self.strain_bounds)
+        return nxtarget[name]
 
     def _strain_fields(self, nxobject):
         """Yield each strain field in the strain analysis results that

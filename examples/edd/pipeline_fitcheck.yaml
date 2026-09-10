@@ -2,8 +2,11 @@
 #
 # Reads the NeXus file written by a strain analysis pipeline, flags the
 # map points whose fitted strain falls outside strain_bounds, and writes
-# the result to a new NeXus file. The strain analysis itself is not
-# re-run, so the check is cheap to iterate on.
+# the flags to a new, small NeXus file: one boolean 'out_of_bounds'
+# field per checked strain field, at the same path as that field but
+# under <entry>_fitcheck instead of <entry>_strainanalysis. The input
+# file is opened read-only and left unchanged. The strain analysis
+# itself is not re-run, so the check is cheap to iterate on.
 #
 #     CHAP pipeline_fitcheck.yaml --pipeline fitcheck
 
@@ -28,8 +31,7 @@ fitcheck:
       # Lower and upper bound on the fitted strain (dimensionless).
       # Checked for the uniform strain, the HKL averaged unconstrained
       # strain, the unconstrained strain of each individual HKL, and
-      # the Rosette strain components when they are present. Each
-      # checked field gets a boolean 'out_of_bounds' field beside it.
+      # the Rosette strain components when they are present.
       strain_bounds: [-0.01, 0.01]
 
   - common.NexusWriter:
