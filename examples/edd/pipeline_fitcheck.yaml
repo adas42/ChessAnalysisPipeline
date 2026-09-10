@@ -1,0 +1,37 @@
+# Check the fitted strains of a completed EDD strain analysis.
+#
+# Reads the NeXus file written by a strain analysis pipeline, flags the
+# map points whose fitted strain falls outside strain_bounds, and writes
+# the result to a new NeXus file. The strain analysis itself is not
+# re-run, so the check is cheap to iterate on.
+#
+#     CHAP pipeline_fitcheck.yaml --pipeline fitcheck
+
+config:
+  # Directory holding the strain analysis output read below
+  inputdir: output/
+  # Directory the checked results are written to
+  outputdir: output/
+  interactive: false
+  log_level: info
+
+fitcheck:
+
+  - common.NexusReader:
+      filename: strain_full.nxs
+
+  # This Processor lives in CHAP/edd/fitcheck.py rather than in
+  # CHAP/edd/processor.py, so it has to be named in full here:
+  # the short edd.FitCheckProcessor form resolves to edd.processor
+  # and will not be found.
+  - edd.fitcheck.FitCheckProcessor:
+      # Lower and upper bound on the fitted strain (dimensionless).
+      # Checked for the uniform strain, the HKL averaged unconstrained
+      # strain, the unconstrained strain of each individual HKL, and
+      # the Rosette strain components when they are present. Each
+      # checked field gets a boolean 'out_of_bounds' field beside it.
+      strain_bounds: [-0.01, 0.01]
+
+  - common.NexusWriter:
+      filename: strain_full_fitcheck.nxs
+      force_overwrite: true
