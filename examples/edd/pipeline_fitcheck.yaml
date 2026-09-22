@@ -12,28 +12,32 @@
 
 config:
   # Directory holding the strain analysis output read below
-  inputdir: output/
+  inputdir: /nfs/chess/user/ad785/codes/ChessAnalysisPipeline/tests/edd/output/
   # Directory the checked results are written to
-  outputdir: output/
+  outputdir: /nfs/chess/user/ad785/codes/ChessAnalysisPipeline/tests/edd/output/
   interactive: false
   log_level: info
 
-fitcheck:
+edd_quality_control:
 
   - common.NexusReader:
-      filename: strain_full.nxs
+      filename: strain_map.nxs
 
   # This Processor lives in CHAP/edd/fitcheck.py rather than in
   # CHAP/edd/processor.py, so it has to be named in full here:
   # the short edd.FitCheckProcessor form resolves to edd.processor
   # and will not be found.
-  - edd.fitcheck.FitCheckProcessor:
+  - edd.fitcheck.EDDQualityControlProcessor:
+    - visual_fit_check:
+        #not_implemented
+    - peak_physics:
       # Lower and upper bound on the fitted strain (dimensionless).
       # Checked for the uniform strain, the HKL averaged unconstrained
       # strain, the unconstrained strain of each individual HKL, and
       # the Rosette strain components when they are present.
       strain_bounds: [-0.01, 0.01]
+    #- other processors
 
   - common.NexusWriter:
-      filename: strain_full_fitcheck.nxs
+      filename: strain_map_qc.nxs
       force_overwrite: true

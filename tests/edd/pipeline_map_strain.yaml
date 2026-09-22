@@ -1,0 +1,89 @@
+config:
+  root: .
+  outputdir: output/
+  interactive: false
+  log_level: warning
+
+map:
+
+  # Get the map configuration
+  - edd.EddMapReader:
+      filename: /nfs/chess/aux/cycles/2026-2/id1a3/budrow-4945-a/raw_data/ambench_v6_p2-1/id1a3-mapscan_23e-ambench_v6_p2-1.par
+      dataset_id: 1
+      schema: common.models.map.MapConfig
+  - common.YAMLWriter:
+      filename: map_config.yaml
+      force_overwrite: true
+      schema: common.models.map.MapConfig
+  - common.MapProcessor:
+      detector_config:
+        detectors:
+          - id: 0
+          - id: 1
+          - id: 4
+          - id: 7
+          - id: 8
+          - id: 9
+          - id: 11 #refined manually and added to cal file
+          - id: 12
+          - id: 13
+          - id: 14
+          - id: 16
+          - id: 17
+          - id: 18
+          - id: 19
+          - id: 21
+          - id: 22
+  - common.NexusWriter:
+      filename: map.nxs
+      force_overwrite: true
+
+strain:
+  - common.NexusReader:
+      filename: map.nxs
+  - common.YAMLReader:
+      filename: /nfs/chess/aux/cycles/2026-2/id1a3/budrow-4945-a/reduced_data/ceo2-cal-0510-1/tth_calibration_result_for_autonomous.yaml
+      schema: edd.models.MCATthCalibrationConfig
+  - edd.StrainAnalysisProcessor:
+      config:
+        find_peak_cutoff: 0.002
+        materials:
+          - material_name: Ni
+            sgnum: 225
+            lattice_parameters: [3.5975]
+        rel_height_cutoff: 0.002
+        skip_animation: false
+        # sum_axes:
+        #   - fly_labx
+        #   - laby
+      detector_config:
+        baseline:
+          lam: 1e6
+        energy_mask_ranges: [[50, 160]]
+        detectors:
+          - id: 0
+          # - id: 1
+          # #- id: 4
+          # - id: 7
+          # - id: 8
+          # - id: 9
+          # - id: 11 #refined manually and added to cal file
+          - id: 12
+          # - id: 13
+          # - id: 14
+          # - id: 16
+          # - id: 17
+          # - id: 18
+          # - id: 19
+          # - id: 21
+          - id: 22
+      save_figures: true
+  - common.NexusWriter:
+      filename: strain_map.nxs
+      force_overwrite: true
+  - common.ImageWriter:
+      outputdir: saved_figures
+      force_overwrite: true
+  - common.ImageWriter:
+      outputdir: saved_figures
+      force_overwrite: true
